@@ -1,36 +1,46 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Worklog
 
-## Getting Started
+Self-hosted internal timesheet and payroll-visibility tool for your company It
+handles payroll data, so correctness and data integrity take priority over
+speed of delivery.
 
-First, run the development server:
+**Stack:** Next.js 14 (App Router), TypeScript (strict), Tailwind CSS, Prisma
+ORM, PostgreSQL 16, NextAuth v5 (Microsoft Entra ID). Runs on-premise via Docker
+Compose.
+
+## Prerequisites
+
+- Node.js 20
+- Docker + Docker Compose
+
+## Local development
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+cp .env.example .env      # then fill in real values
+docker compose up --build
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+The app is served at **http://localhost:3100** (host port 3100 maps to the
+container's 3000). It fails to boot with a clear error if any required
+environment variable is missing or malformed — see `src/lib/env.ts` and
+`.env.example`.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+The Postgres data persists in the named volume `worklog_pgdata`.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+### Database and migrations
 
-## Learn More
+Migrations are committed under `prisma/migrations/` and applied with Prisma
+Migrate. Never use `prisma db push` beyond throwaway local experiments.
 
-To learn more about Next.js, take a look at the following resources:
+```bash
+npm run db:migrate        # prisma migrate dev — create/apply during development
+npm run db:studio         # Prisma Studio
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Production (and CI) apply migrations with `npx prisma migrate deploy`, which runs
+the committed files in order and never generates new ones.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+> The generated Prisma client lives in `src/generated/prisma/` and is
+> **gitignored**. Run `npx prisma generate` after cloning and after any schema
+> change — `prisma migrate dev` does **not** regenerate it. `tsc` fails without
+> it.
