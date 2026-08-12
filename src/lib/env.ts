@@ -33,6 +33,14 @@ const envSchema = z.object({
       error: "must use the postgresql:// scheme",
     }),
 
+  /** Secret used by NextAuth to sign/encrypt session tokens. */
+  NEXTAUTH_SECRET: z.string().min(32, {
+    error: "must be at least 32 characters (generate with: openssl rand -base64 32)",
+  }),
+
+  /** Canonical public URL of this deployment, used for OAuth callbacks. */
+  NEXTAUTH_URL: z.url({ error: "must be a valid URL, e.g. http://localhost:3000" }),
+
   /**
    * Display name shown in the title bar, header, and sign-in copy, and used as
    * the logo's text fallback. Defaults to the product name "Worklog"; a company
@@ -51,6 +59,11 @@ const envSchema = z.object({
     .positive({ error: "must be a positive integer number of minutes" })
     .default(480),
 
+  /** Microsoft Entra ID (Azure AD) app registration for SSO. */
+  AZURE_AD_CLIENT_ID: z.string().min(1, { error: "is required" }),
+  AZURE_AD_CLIENT_SECRET: z.string().min(1, { error: "is required" }),
+  AZURE_AD_TENANT_ID: z.string().min(1, { error: "is required" }),
+
   /**
    * IANA timezone all payroll-period boundaries are computed in. Neutral
    * default (UTC); set to your business locale, e.g. America/Toronto.
@@ -62,6 +75,29 @@ const envSchema = z.object({
       error: "must be a valid IANA timezone, e.g. America/Toronto",
     }),
 
+  /**
+   * Development-only escape hatch: pretend this user id is signed in so API
+   * routes can be exercised before NextAuth is wired up. Ignored outside
+   * NODE_ENV=development (see src/lib/auth/guard.ts).
+   */
+  DEV_FAKE_USER_ID: z.string().min(1).optional(),
+
+  /**
+   * Development-only: the role the faked dev user assumes (default EMPLOYEE).
+   * Set to ADMIN to exercise admin-gated routes locally. Ignored outside
+   * NODE_ENV=development.
+   */
+  DEV_FAKE_USER_ROLE: z.enum(["ADMIN", "EMPLOYEE"]).optional(),
+
+  /**
+   * TEMPORARY: enables the "Dev sign-in (bypass Microsoft)" button on the
+   * sign-in page, minting a real database session for a seeded admin user so
+   * the app can be used before the Entra ID app registration exists. Only
+   * honored when NEXTAUTH_URL points at localhost (see src/lib/auth/dev-bypass).
+   * Remove this and the bypass module once Entra is wired up. NEVER set "true"
+   * in a real deployment.
+   */
+  DEV_AUTH_BYPASS: z.enum(["true", "false"]).optional(),
 });
 
 export type Env = z.infer<typeof envSchema>;

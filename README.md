@@ -44,3 +44,12 @@ the committed files in order and never generates new ones.
 > **gitignored**. Run `npx prisma generate` after cloning and after any schema
 > change — `prisma migrate dev` does **not** regenerate it. `tsc` fails without
 > it.
+
+### First admin
+
+Everyone signs in via Entra as an `EMPLOYEE`. To grant the first administrator,
+have them sign in once (creating their user row), then promote them:
+
+```bash
+npm run bootstrap:admin -- <their-email>
+```
