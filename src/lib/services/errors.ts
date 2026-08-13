@@ -54,6 +54,35 @@ export class AccountDeactivatedError extends DomainError {
   }
 }
 
+export class UserNotFoundError extends DomainError {
+  constructor(message = "User not found") {
+    super("USER_NOT_FOUND", message);
+  }
+}
+
+export class OvertimeNotFoundError extends DomainError {
+  constructor(message = "Overtime record not found") {
+    super("OVERTIME_NOT_FOUND", message);
+  }
+}
+
+export class OvertimeAlreadyReviewedError extends DomainError {
+  constructor(message = "This overtime record has already been decided") {
+    super("OVERTIME_ALREADY_REVIEWED", message);
+  }
+}
+
+/**
+ * Invalid input to the pay service (malformed/backwards period, bad overtime
+ * multiplier). These are programmer-bug backstops — the pay routes Zod-validate
+ * first — so this should rarely surface; mapped to 400 if it ever does.
+ */
+export class InvalidPayInputError extends DomainError {
+  constructor(message: string) {
+    super("INVALID_PAY_INPUT", message);
+  }
+}
+
 export class AlreadyRunningIntervalError extends DomainError {
   constructor(message = "You already have work in progress — finish it first") {
     super("ALREADY_RUNNING_INTERVAL", message);

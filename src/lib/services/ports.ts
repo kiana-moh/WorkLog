@@ -174,6 +174,11 @@ export interface UserRepository {
   setRate(id: string, rateCents: number | null): Promise<PayrollUser>;
 }
 
+/** Narrow read for evaluating overtime across the whole company. */
+export interface UserDirectory {
+  listAllIds(): Promise<string[]>;
+}
+
 // ---------------------------------------------------------------------------
 // Overtime approvals
 // ---------------------------------------------------------------------------
@@ -212,6 +217,15 @@ export interface OvertimeRepository {
   listPending(): Promise<OvertimeApprovalRecord[]>;
 }
 
+/** Narrow read the overtime service needs over WorkSession rows. */
+export interface SessionRangeReader {
+  findByUserWithClockInBetween(
+    userId: string,
+    start: Date,
+    end: Date,
+  ): Promise<WorkSessionRecord[]>;
+}
+
 // ---------------------------------------------------------------------------
 // Pay (admin-only territory — these expose rate, so they are wired only into
 // the pay service, never an employee-facing path)
@@ -227,6 +241,33 @@ export interface PayrollUser {
   rateCents: number | null;
 }
 
+export interface PayrollUserDirectory {
+  findWithRate(userId: string): Promise<PayrollUser | null>;
+  listActiveWithRates(): Promise<PayrollUser[]>;
+}
+
+/** Narrow read the pay service needs over OvertimeApproval rows. */
+export interface OvertimePeriodReader {
+  listForUserInRange(
+    userId: string,
+    startWorkDate: string,
+    endWorkDate: string,
+  ): Promise<OvertimeApprovalRecord[]>;
+}
+
+/** A currently-open session (no clockOut), for the admin team-status column. */
+export interface OpenSessionRow {
+  userId: string;
+  location: SessionLocation;
+  /** When the person clocked in — shown as "since HH:mm" on the team overview. */
+  clockIn: Date;
+}
+
+/** Whole-company read of open sessions — admin-only (the team overview). */
+export interface OpenSessionReader {
+  listOpenSessions(): Promise<OpenSessionRow[]>;
+}
+
 // ---------------------------------------------------------------------------
 // Transactional unit of work
 // ---------------------------------------------------------------------------
@@ -239,7 +280,7 @@ export interface TxRepos {
   intervals: IntervalRepository;
   audit: AuditLogRepository;
   users: UserRepository;
-  overtime?: OvertimeRepository;
+  overtime: OvertimeRepository;
   paySchedule?: PayScheduleRepository;
 }
 

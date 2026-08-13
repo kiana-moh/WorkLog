@@ -65,6 +65,14 @@ const envSchema = z.object({
   AZURE_AD_TENANT_ID: z.string().min(1, { error: "is required" }),
 
   /**
+   * Shared secret authenticating the internal cron endpoints
+   * (/api/internal/cron/*). Set in production wherever the cron container runs;
+   * those endpoints refuse to act (503) when it is unset. Not needed for local
+   * development, so it is optional here — but at least 16 chars when present.
+   */
+  CRON_SECRET: z.string().min(16, { error: "must be at least 16 characters" }).optional(),
+
+  /**
    * IANA timezone all payroll-period boundaries are computed in. Neutral
    * default (UTC); set to your business locale, e.g. America/Toronto.
    */
