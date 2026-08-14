@@ -1,11 +1,14 @@
 import { env } from "@/lib/env";
+import { githubIssueSource } from "@/lib/github/client";
 import { auditLogRepo } from "@/lib/repositories/auditLog.repo";
+import { cachedIssueRepo } from "@/lib/repositories/cachedIssue.repo";
 import { overtimeApprovalRepo } from "@/lib/repositories/overtimeApproval.repo";
 import { taskRepo } from "@/lib/repositories/task.repo";
 import { unitOfWork } from "@/lib/repositories/uow";
 import { userRepo } from "@/lib/repositories/user.repo";
 import { workIntervalRepo } from "@/lib/repositories/workInterval.repo";
 import { workSessionRepo } from "@/lib/repositories/workSession.repo";
+import { createGitHubSyncService } from "./githubSync.service";
 import { createOvertimeService } from "./overtime.service";
 import { createPayService } from "./pay.service";
 import { createSessionService } from "./session.service";
@@ -29,6 +32,13 @@ export const workService = createWorkService({
   tasks: taskRepo,
   intervals: workIntervalRepo,
   uow: unitOfWork,
+  // Freeze cached issue title/url onto tasks at work-start time.
+  issueCache: cachedIssueRepo,
+});
+
+export const githubSyncService = createGitHubSyncService({
+  source: githubIssueSource,
+  cache: cachedIssueRepo,
 });
 
 export const userService = createUserService({ uow: unitOfWork });

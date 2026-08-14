@@ -64,6 +64,10 @@ const envSchema = z.object({
   AZURE_AD_CLIENT_SECRET: z.string().min(1, { error: "is required" }),
   AZURE_AD_TENANT_ID: z.string().min(1, { error: "is required" }),
 
+  /** GitHub access for pulling org activity via Octokit. */
+  GITHUB_TOKEN: z.string().min(1, { error: "is required" }),
+  GITHUB_ORG: z.string().min(1, { error: "is required" }),
+
   /**
    * Shared secret authenticating the internal cron endpoints
    * (/api/internal/cron/*). Set in production wherever the cron container runs;

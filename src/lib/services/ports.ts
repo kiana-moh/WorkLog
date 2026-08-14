@@ -315,6 +315,59 @@ export interface UnitOfWork {
   run<T>(fn: (repos: TxRepos) => Promise<T>): Promise<T>;
 }
 
+// ---------------------------------------------------------------------------
+// GitHub issue cache (read-only mirror feeding the picker)
+// ---------------------------------------------------------------------------
+
+/** A normalized open issue as returned by the GitHub source. */
+export interface RawIssue {
+  /** "owner/name". */
+  repo: string;
+  issueNumber: number;
+  title: string;
+  url: string;
+  state: string;
+  githubUpdatedAt: Date;
+}
+
+export interface IssueSource {
+  /**
+   * A COMPLETE snapshot of the org's currently-open issues. Throws
+   * GitHubUnavailableError on any failure (network, auth, timeout, or an error
+   * mid-pagination) — it never returns a partially-fetched list. That
+   * all-or-nothing contract is what lets the sync service safely treat "cached
+   * but absent from the snapshot" as "closed" (see githubSync.service).
+   */
+  fetchOpenIssues(): Promise<RawIssue[]>;
+}
+
+export interface CachedIssueRecord {
+  repo: string;
+  issueNumber: number;
+  title: string;
+  url: string;
+  state: string;
+  isOpen: boolean;
+  githubUpdatedAt: Date;
+  syncedAt: Date;
+}
+
+export interface CachedIssueKey {
+  repo: string;
+  issueNumber: number;
+}
+
+export interface CachedIssueRepository {
+  /** Insert or update by (repo, issueNumber); marks the row open, stamps syncedAt. */
+  upsert(issue: RawIssue, syncedAt: Date): Promise<void>;
+  /** Currently-open cached issues, optionally scoped to one repo. */
+  listOpen(filter?: { repo?: string }): Promise<CachedIssueRecord[]>;
+  /** A single currently-open cached issue, or null. */
+  findOpen(repo: string, issueNumber: number): Promise<CachedIssueRecord | null>;
+  /** Flip the given issues to isOpen = false; returns how many rows changed. */
+  markClosed(keys: CachedIssueKey[], at: Date): Promise<number>;
+}
+
 /**
  * The narrow read the work-start path uses to freeze the cached title/url onto
  * a Task at logging time. CachedIssueRepository satisfies this structurally.

@@ -175,3 +175,32 @@ export class SessionOverlapError extends DomainError {
     super("SESSION_OVERLAP", message);
   }
 }
+
+/**
+ * The caller exceeded a rate limit (e.g. the per-user on-demand GitHub refresh).
+ * Carries the retry-after hint so the API layer can set the header. Maps to 429.
+ */
+export class RateLimitedError extends DomainError {
+  constructor(
+    readonly retryAfterSeconds: number,
+    message = "Too many requests — wait before retrying",
+  ) {
+    super("RATE_LIMITED", message);
+  }
+}
+
+/**
+ * The GitHub API was unreachable, too slow, or rejected our credentials. The
+ * GitHub client throws this instead of leaking a raw Octokit error; the sync
+ * service catches it and degrades gracefully (the cached picker stays served),
+ * so it should rarely reach the API layer. The 503 mapping is a safety net for
+ * any path that does surface it.
+ */
+export class GitHubUnavailableError extends DomainError {
+  constructor(
+    message = "GitHub is currently unavailable",
+    readonly cause?: unknown,
+  ) {
+    super("GITHUB_UNAVAILABLE", message);
+  }
+}

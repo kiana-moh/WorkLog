@@ -283,3 +283,49 @@ model AuditLog {
   @@index([actorId])
   @@index([createdAt])
 }
+
+// ---------------------------------------------------------------------------
+// GitHub issue cache
+// ---------------------------------------------------------------------------
+
+/// Local, read-only mirror of the org's open GitHub issues, refreshed by the
+/// sync service. It exists so the issue picker is instant and keeps working
+/// even when GitHub is slow or down — the picker reads ONLY from here.
+///
+/// This is NOT payroll data and NOT the source of truth for logged work: when
+/// a user starts work on an issue, the title/url are copied onto the Task and
+/// frozen there (see Task's github fields). Rows here may be updated or flipped
+/// to isOpen = false freely; nothing references them by foreign key.
+model CachedIssue {
+  id String @id @default(cuid())
+
+  /// "owner/name" (matches Task.githubRepo).
+  repo        String
+  issueNumber Int
+  title       String
+  url         String
+  /// Last GitHub-reported state string ("open"/"closed"), for display/debug.
+  state String
+
+  /// Picker visibility. Set false when an issue is no longer in the org's open
+  /// set (closed, transferred, or deleted on GitHub) so it drops out of the
+  /// picker without deleting the row. Distinct from `state`: `state` is what
+  /// GitHub last reported, `isOpen` is what we control during reconciliation.
+  isOpen Boolean @default(true)
+
+  /// issue.updated_at from GitHub (upstream change time).
+  githubUpdatedAt DateTime @db.Timestamptz(6)
+  /// When this row was last touched by a sync run (upsert or reconcile). The
+  /// sync service closes any still-open row that was absent from the latest
+  /// complete snapshot; syncedAt is retained for staleness/observability.
+  syncedAt DateTime @db.Timestamptz(6)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@unique([repo, issueNumber])
+  // Serves the picker's "open issues, optionally scoped to a repo" query...
+  @@index([isOpen, repo])
+  // ...and staleness scans over still-open rows by last sync time.
+  @@index([isOpen, syncedAt])
+}

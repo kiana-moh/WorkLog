@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { ZodError } from "zod";
-import { DomainError } from "@/lib/services/errors";
+import { DomainError, RateLimitedError } from "@/lib/services/errors";
 
 /**
  * Maps thrown errors to a consistent JSON error shape:
@@ -32,6 +32,8 @@ const STATUS_BY_CODE: Record<string, number> = {
   SESSION_OVERLAP: 409,
   TASK_NOT_FOUND: 404,
   INTERVAL_NOT_FOUND: 404,
+  RATE_LIMITED: 429,
+  GITHUB_UNAVAILABLE: 503,
 };
 
 function errorJson(code: string, message: string, status: number): NextResponse {
@@ -39,6 +41,13 @@ function errorJson(code: string, message: string, status: number): NextResponse 
 }
 
 export function toErrorResponse(error: unknown): NextResponse {
+  if (error instanceof RateLimitedError) {
+    // Same JSON envelope as any domain error, plus the standard Retry-After
+    // header so a well-behaved client can back off for the right duration.
+    const res = errorJson(error.code, error.message, 429);
+    res.headers.set("Retry-After", String(error.retryAfterSeconds));
+    return res;
+  }
 
   if (error instanceof DomainError) {
     const status = STATUS_BY_CODE[error.code];
