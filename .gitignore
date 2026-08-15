@@ -30,6 +30,9 @@ yarn-error.log*
 .env*.local
 .env.production
 
+# company logo — drop your own here; only the generic default is committed
+/public/assets/company-logo.svg
+
 # vercel
 .vercel
 

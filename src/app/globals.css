@@ -2,26 +2,75 @@
 @tailwind components;
 @tailwind utilities;
 
+/*
+ * Worklog design tokens — Microsoft Fluent, dark, functional.
+ * Single source of truth: every component reads these via the Tailwind
+ * semantic utilities (bg-surface, text-secondary, border-subtle, …) that map
+ * to these variables in tailwind.config.ts. Never hard-code hex in components.
+ */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  color-scheme: dark;
+
+  /* Surfaces (flat; separated by 1px borders and background steps only) */
+  --bg-canvas: #1b1a19;
+  --bg-surface: #201f1e;
+  --bg-surface-raised: #252423;
+  --bg-surface-active: #2d2c2b;
+
+  /* Borders */
+  --border-subtle: #323130;
+  --border-default: #3b3a39;
+
+  /* Text */
+  --text-primary: #ffffff;
+  --text-secondary: #c8c6c4;
+  --text-tertiary: #8a8886;
+  --text-disabled: #605e5c;
+
+  /* Accent (primary) */
+  --accent: #0078d4;
+  --accent-hover: #106ebe;
+  --accent-pressed: #005a9e;
+
+  /* Brand (secondary) — a teal accent used for identity and money/spend data
+     viz, kept distinct from the primary action accent above. */
+  --brand: #38a888;
+  --brand-hover: #2f9077;
+  --brand-pressed: #277a64;
+
+  /* Semantic status */
+  --status-critical: #d13438;
+  --status-warning: #ffaa44;
+  --status-success: #6bb700;
+  --status-info: #0078d4;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+@layer base {
+  /* Dark at the document level so there is no flash of light content. */
+  html {
+    background-color: var(--bg-canvas);
   }
-}
 
-body {
-  color: var(--foreground);
-  background: var(--background);
-  font-family: Arial, Helvetica, sans-serif;
-}
+  body {
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    font-family: "Segoe UI", "Segoe UI Web (West European)", -apple-system,
+      BlinkMacSystemFont, system-ui, sans-serif;
+    font-size: 14px;
+    line-height: 1.4;
+    font-weight: 400;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
 
-@layer utilities {
-  .text-balance {
-    text-wrap: balance;
+  /* Visible focus rings using the accent token (keyboard navigation). */
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+
+  /* Modal <dialog> backdrop: a flat dim for floating dialogs (no blur). */
+  dialog::backdrop {
+    background-color: rgba(0, 0, 0, 0.5);
   }
 }

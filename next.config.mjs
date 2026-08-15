@@ -6,6 +6,9 @@ const nextConfig = {
   experimental: {
     // Required in Next 14 for src/instrumentation.ts (startup env validation).
     instrumentationHook: true,
+    // Tree-shake the icon barrel: only the icons actually imported are bundled,
+    // instead of the entire @fluentui/react-icons set.
+    optimizePackageImports: ["@fluentui/react-icons"],
   },
 };
 
