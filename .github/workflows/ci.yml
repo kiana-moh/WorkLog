@@ -1,0 +1,154 @@
+name: CI
+
+# Runs on every push to any branch, and on pull requests targeting the default
+# branch (master). No deploy: the on-premise box is updated manually with
+# `docker compose up --build`. Nothing here reaches into the private network.
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+    branches: [master]
+
+# Supersede in-flight runs for the same ref instead of queueing them.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Verify (typecheck, lint, test)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+
+      # Lockfile is authoritative — npm ci, not npm install.
+      - name: Install dependencies
+        run: npm ci
+
+      # TRAP: the Prisma client is generated into src/generated/prisma, which is
+      # gitignored, so it is absent after checkout and `tsc` fails without it.
+      # `prisma migrate dev` does NOT regenerate it (this project hit that once),
+      # so generate explicitly here — before typecheck. No database is needed
+      # for generate, and no DATABASE_URL is set, proving that too.
+      - name: Generate Prisma client
+        run: npx prisma generate
+
+      - name: Typecheck
+        run: npx tsc --noEmit
+
+      - name: Lint
+        run: npm run lint
+
+      # `vitest run` is the non-watch invocation — it cannot hang waiting for
+      # input in CI (unlike a bare `vitest`, which watches on a TTY).
+      - name: Test
+        run: npx vitest run
+
+  migrations:
+    name: Migrations apply cleanly
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: worklog
+          POSTGRES_PASSWORD: worklog_ci
+          POSTGRES_DB: worklog
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U worklog -d worklog"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: postgresql://worklog:worklog_ci@localhost:5432/worklog?schema=public
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      # `migrate deploy` is what production runs — it applies committed migration
+      # files in order and never generates new ones. This catches a broken or
+      # out-of-order migration against an empty database before it reaches the
+      # on-premise box.
+      - name: Apply migrations (migrate deploy)
+        run: npx prisma migrate deploy
+
+      # Fail if the schema is not fully applied.
+      - name: Verify migration status
+        run: |
+          OUT=$(npx prisma migrate status 2>&1) || true
+          echo "$OUT"
+          echo "$OUT" | grep -qi "up to date" || {
+            echo "::error::Database schema is not fully applied."
+            exit 1
+          }
+
+      # The four Step-2 integrity invariants are the guarantees the payroll model
+      # rests on. A migration that silently drops one must not merge, so assert
+      # they survived: two partial unique indexes (each with its WHERE ... IS
+      # NULL clause) and two CHECK constraints. Any missing invariant raises an
+      # exception and psql exits non-zero.
+      - name: Assert integrity invariants
+        run: |
+          PGPASSWORD=worklog_ci psql -h localhost -U worklog -d worklog -v ON_ERROR_STOP=1 <<'SQL'
+          DO $$
+          DECLARE d text;
+          BEGIN
+            SELECT indexdef INTO d FROM pg_indexes WHERE indexname = 'WorkSession_one_open_per_user';
+            IF d IS NULL THEN RAISE EXCEPTION 'MISSING: partial unique index WorkSession_one_open_per_user'; END IF;
+            IF d NOT ILIKE '%unique%' OR d NOT ILIKE '%where%' OR d NOT ILIKE '%clockout%is null%' THEN
+              RAISE EXCEPTION 'BROKEN: WorkSession_one_open_per_user is not a partial UNIQUE .. WHERE clockOut IS NULL: %', d; END IF;
+
+            SELECT indexdef INTO d FROM pg_indexes WHERE indexname = 'WorkInterval_one_running_per_user';
+            IF d IS NULL THEN RAISE EXCEPTION 'MISSING: partial unique index WorkInterval_one_running_per_user'; END IF;
+            IF d NOT ILIKE '%unique%' OR d NOT ILIKE '%where%' OR d NOT ILIKE '%endedat%is null%' THEN
+              RAISE EXCEPTION 'BROKEN: WorkInterval_one_running_per_user is not a partial UNIQUE .. WHERE endedAt IS NULL: %', d; END IF;
+
+            SELECT pg_get_constraintdef(oid) INTO d FROM pg_constraint WHERE conname = 'WorkSession_clockOut_after_clockIn' AND contype = 'c';
+            IF d IS NULL THEN RAISE EXCEPTION 'MISSING: CHECK WorkSession_clockOut_after_clockIn'; END IF;
+            IF d NOT ILIKE '%clockout%>%clockin%' THEN RAISE EXCEPTION 'BROKEN: WorkSession_clockOut_after_clockIn does not enforce clockOut > clockIn: %', d; END IF;
+
+            SELECT pg_get_constraintdef(oid) INTO d FROM pg_constraint WHERE conname = 'WorkInterval_endedAt_after_startedAt' AND contype = 'c';
+            IF d IS NULL THEN RAISE EXCEPTION 'MISSING: CHECK WorkInterval_endedAt_after_startedAt'; END IF;
+            IF d NOT ILIKE '%endedat%>%startedat%' THEN RAISE EXCEPTION 'BROKEN: WorkInterval_endedAt_after_startedAt does not enforce endedAt > startedAt: %', d; END IF;
+
+            RAISE NOTICE 'All four Step-2 integrity invariants are present.';
+          END $$;
+          SQL
+
+  docker-build:
+    name: Docker image builds (no secrets)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Build the production app image with an EMPTY environment — no secrets, no
+      # DATABASE_URL. This is the secret-less build the on-premise box runs, and
+      # it catches any regression where a new module touches `env` at import
+      # time (the reason the env Proxy and the NextAuth config-function exist).
+      # Target `runner` explicitly: the Dockerfile also defines migrate/cron
+      # stages after it, so a bare `docker build` would build the wrong stage.
+      # The image is built only; it is not pushed anywhere.
+      - name: Build production app image
+        run: docker build --target runner -t worklog:ci .
+
+      # Build the cron image too, so a bad supercronic pin (version/checksum) or
+      # a broken package name fails CI rather than the on-premise deploy.
+      - name: Build cron image
+        run: docker build --target cron -t worklog-cron:ci .

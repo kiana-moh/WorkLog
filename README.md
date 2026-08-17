@@ -261,3 +261,48 @@ docker compose --env-file .env.production \
 
 `prisma migrate deploy` (never `migrate dev`) applies committed migrations in
 order. Take a backup first (or rely on the nightly one) before a schema change.
+
+## Continuous integration
+
+Every push (any branch) and every pull request to `master` runs
+`.github/workflows/ci.yml`. There is **no deploy automation** — updating the
+on-premise machine remains a manual `docker compose up --build`. CI runs three
+jobs, all of which must pass:
+
+| Job            | What it checks |
+| -------------- | -------------- |
+| **verify**     | `npm ci`, `npx prisma generate`, `npx tsc --noEmit`, `npm run lint`, `npx vitest run`. |
+| **migrations** | Applies committed migrations to a fresh `postgres:16` with `prisma migrate deploy`, confirms `prisma migrate status` is up to date, and asserts the four Step-2 integrity invariants survived (the two partial unique indexes and the two `CHECK` constraints). |
+| **docker-build** | Builds the production Docker image with **no secrets present**, catching any regression where a module reads `env` at import time and breaks the secret-less build. The image is not pushed anywhere. |
+
+### Running the checks locally
+
+```bash
+npm ci
+npx prisma generate       # required before typecheck (client is gitignored)
+npx tsc --noEmit          # typecheck
+npm run lint              # ESLint (next lint)
+npm test                  # vitest (non-watch in CI; use `npx vitest run` to force it)
+docker compose up --build # exercises the production image build end to end
+```
+
+### Branch protection
+
+A workflow file cannot enforce that checks pass before a merge — that is a
+GitHub repository setting. A repository admin must enable it:
+
+1. **Settings → Branches → Add branch ruleset** (or classic branch protection)
+   for `master`.
+2. **Require status checks to pass before merging**, and select:
+   - `Verify (typecheck, lint, test)`
+   - `Migrations apply cleanly`
+   - `Docker image builds (no secrets)`
+3. Recommended: **Require a pull request before merging** and **Require branches
+   to be up to date before merging**.
+
+Until this is enabled, CI reports status but does not block merges.
+
+## Dependencies
+
+`.github/dependabot.yml` opens weekly dependency-update pull requests, grouped
+into one PR for npm and one for GitHub Actions to keep review load low.
