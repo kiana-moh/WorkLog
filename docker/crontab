@@ -1,0 +1,16 @@
+# Worklog scheduled jobs, run by supercronic in the cron container.
+#
+# Times are interpreted in $TZ, which the cron service sets to APP_TIMEZONE — so
+# 02:00 below means 02:00 in the business timezone, after the workday has closed.
+# Jobs are staggered a few minutes apart so they do not contend. Each job logs
+# start/finish/outcome to stdout, captured by the container's rotated logs.
+#
+#  ┌─ minute
+#  │  ┌─ hour
+#  │  │  ┌─ day of month
+#  │  │  │ ┌─ month
+#  │  │  │ │ ┌─ day of week
+#  │  │  │ │ │
+   0  2  * * *  bash /app/scripts/cron/sync-github-issues.sh
+   15 2  * * *  bash /app/scripts/cron/evaluate-overtime.sh
+   30 2  * * *  bash /app/scripts/cron/backup-db.sh

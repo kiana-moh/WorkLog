@@ -30,8 +30,14 @@ yarn-error.log*
 .env*.local
 .env.production
 
+# production TLS material (generated; install a real cert on the box)
+/docker/nginx/certs/
+
 # company logo — drop your own here; only the generic default is committed
 /public/assets/company-logo.svg
+
+# database dumps (backups live in a volume / separate storage, never in git)
+*.dump
 
 # vercel
 .vercel
