@@ -55,6 +55,11 @@ enum AuditAction {
   OVERRIDE
 }
 
+enum PayFrequency {
+  BIWEEKLY
+  MONTHLY
+}
+
 // ---------------------------------------------------------------------------
 // NextAuth models (adapter-standard shapes; Session must keep its name)
 // ---------------------------------------------------------------------------
@@ -126,6 +131,7 @@ model User {
   overtimeApprovals OvertimeApproval[] @relation("OvertimeSubject")
   overtimeReviews   OvertimeApproval[] @relation("OvertimeReviewer")
   auditLogs         AuditLog[]
+  payScheduleEdits  PaySchedule[]
 
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
@@ -328,4 +334,33 @@ model CachedIssue {
   @@index([isOpen, repo])
   // ...and staleness scans over still-open rows by last sync time.
   @@index([isOpen, syncedAt])
+}
+
+// ---------------------------------------------------------------------------
+// Pay schedule (singleton configuration)
+// ---------------------------------------------------------------------------
+
+/// Company-wide pay schedule. A single row (id is always "singleton"); its
+/// absence means "not yet configured". Pay-on-period-close: the payday is the
+/// last day of the period it pays. Exactly one of anchorPayday (BIWEEKLY) or
+/// dayOfMonth (MONTHLY) is populated — enforced by a CHECK in the
+/// pay_schedule_constraints migration, not expressible in Prisma's schema.
+model PaySchedule {
+  id        String       @id @default("singleton")
+  frequency PayFrequency
+
+  /// BIWEEKLY only: an anchor payday; 14-day periods are counted off it.
+  anchorPayday DateTime? @db.Date
+  /// MONTHLY only: day-of-month (1–31) that is the payday and closes the period.
+  dayOfMonth Int?
+
+  /// The admin who last saved the schedule (audit convenience; the AuditLog is
+  /// the authoritative trail).
+  updatedById String?
+  updatedBy   User?   @relation(fields: [updatedById], references: [id], onDelete: Restrict)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@index([updatedById])
 }

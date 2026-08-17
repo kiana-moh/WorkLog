@@ -281,7 +281,7 @@ export interface TxRepos {
   audit: AuditLogRepository;
   users: UserRepository;
   overtime: OvertimeRepository;
-  paySchedule?: PayScheduleRepository;
+  paySchedule: PayScheduleRepository;
 }
 
 // ---------------------------------------------------------------------------

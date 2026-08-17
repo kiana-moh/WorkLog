@@ -2,6 +2,7 @@ import { prisma } from "@/lib/db";
 import type { TxRepos, UnitOfWork } from "@/lib/services/ports";
 import { makeAuditLogRepo } from "./auditLog.repo";
 import { makeOvertimeApprovalRepo } from "./overtimeApproval.repo";
+import { makePayScheduleRepo } from "./paySchedule.repo";
 import { makeTaskRepo } from "./task.repo";
 import { makeUserRepo } from "./user.repo";
 import { makeWorkIntervalRepo } from "./workInterval.repo";
@@ -22,6 +23,7 @@ export const unitOfWork: UnitOfWork = {
         audit: makeAuditLogRepo(tx),
         users: makeUserRepo(tx),
         overtime: makeOvertimeApprovalRepo(tx),
+        paySchedule: makePayScheduleRepo(tx),
       }),
     );
   },
