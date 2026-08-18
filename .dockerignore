@@ -1,0 +1,16 @@
+node_modules
+.next
+.git
+.claude
+.env
+.env.*
+!.env.example
+npm-debug.log*
+coverage
+Dockerfile
+docker-compose.yml
+docker-compose.override.yml
+docker-compose.prod.yml
+README.md
+src/generated
+docker/nginx/certs

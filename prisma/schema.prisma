@@ -1,0 +1,366 @@
+// Worklog schema — payroll-grade timesheet data model.
+//
+// Conventions:
+// - All point-in-time fields are timestamptz(6); calendar days are @db.Date.
+// - Payroll-relevant rows are never hard-deleted: users are deactivated
+//   (User.active), work records are soft-deleted (deletedAt). Every relation
+//   that touches payroll data uses onDelete: Restrict as a backstop.
+// - Invariants Prisma cannot express (partial unique indexes, CHECK
+//   constraints) live in the raw-SQL migration `integrity_constraints`.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ---------------------------------------------------------------------------
+// Enums
+// ---------------------------------------------------------------------------
+
+enum Role {
+  ADMIN
+  EMPLOYEE
+}
+
+enum WorkLocation {
+  HOME
+  OFFICE
+}
+
+enum TaskKind {
+  GITHUB_ISSUE
+  FREE_TEXT
+}
+
+enum TaskStatus {
+  ACTIVE
+  COMPLETED
+  ARCHIVED
+}
+
+enum ApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum AuditAction {
+  CREATE
+  UPDATE
+  DELETE
+  OVERRIDE
+}
+
+enum PayFrequency {
+  BIWEEKLY
+  MONTHLY
+}
+
+// ---------------------------------------------------------------------------
+// NextAuth models (adapter-standard shapes; Session must keep its name)
+// ---------------------------------------------------------------------------
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+
+  // Auth artifacts (not payroll data) may go with their user.
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime @db.Timestamptz(6)
+
+  @@unique([identifier, token])
+}
+
+// ---------------------------------------------------------------------------
+// Users
+// ---------------------------------------------------------------------------
+
+model User {
+  id            String    @id @default(cuid())
+  name          String?
+  email         String?   @unique
+  emailVerified DateTime? @db.Timestamptz(6)
+  image         String?
+
+  role      Role    @default(EMPLOYEE)
+  /// Hourly rate in integer cents (never floats for money); set by an admin.
+  rateCents Int?
+  /// Soft deactivation. Users are never deleted — payroll history must keep
+  /// resolving to a real person.
+  active    Boolean @default(true)
+
+  accounts Account[]
+  sessions Session[]
+
+  workSessions      WorkSession[]
+  tasks             Task[]
+  workIntervals     WorkInterval[]
+  overtimeApprovals OvertimeApproval[] @relation("OvertimeSubject")
+  overtimeReviews   OvertimeApproval[] @relation("OvertimeReviewer")
+  auditLogs         AuditLog[]
+  payScheduleEdits  PaySchedule[]
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+}
+
+// ---------------------------------------------------------------------------
+// Time tracking
+// ---------------------------------------------------------------------------
+
+/// A clock-in/clock-out period. clockOut IS NULL means currently clocked in;
+/// the partial unique index `WorkSession_one_open_per_user` guarantees at most
+/// one open session per user at the database level.
+model WorkSession {
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  clockIn  DateTime     @db.Timestamptz(6)
+  clockOut DateTime?    @db.Timestamptz(6)
+  location WorkLocation
+
+  intervals WorkInterval[]
+
+  deletedAt DateTime? @db.Timestamptz(6)
+  createdAt DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime  @updatedAt @db.Timestamptz(6)
+
+  @@index([userId, clockIn])
+  @@index([clockIn])
+}
+
+/// A logical unit of work; persists across sessions. Either a linked GitHub
+/// issue (with cached metadata) or a free-text label, per `kind`.
+model Task {
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  kind TaskKind
+
+  /// GitHub issue metadata, copied onto the task at work-start time and then
+  /// FROZEN. This is deliberately a point-in-time snapshot, NOT a live link to
+  /// CachedIssue: if the issue's title changes (or it is closed/renamed) on
+  /// GitHub later, historical time entries must keep showing the title as it
+  /// was when the work was logged. The live, mutable copy lives in CachedIssue
+  /// and feeds only the picker.
+  githubRepo        String?
+  githubIssueNumber Int?
+  githubIssueTitle  String?
+  githubIssueUrl    String?
+
+  description String?
+
+  status TaskStatus @default(ACTIVE)
+
+  intervals WorkInterval[]
+
+  deletedAt DateTime? @db.Timestamptz(6)
+  createdAt DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime  @updatedAt @db.Timestamptz(6)
+
+  @@index([userId, status])
+}
+
+/// One start/finish chunk of time spent on a task within a work session.
+/// endedAt IS NULL means currently running.
+model WorkInterval {
+  id String @id @default(cuid())
+
+  /// Deliberately denormalized: userId is derivable via task/workSession, but
+  /// the DB-level invariant "at most one running interval per user" (partial
+  /// unique index `WorkInterval_one_running_per_user`) needs the column on
+  /// this table. Services must keep it consistent with task.userId and
+  /// workSession.userId.
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  taskId String
+  task   Task   @relation(fields: [taskId], references: [id], onDelete: Restrict)
+
+  workSessionId String
+  workSession   WorkSession @relation(fields: [workSessionId], references: [id], onDelete: Restrict)
+
+  /// Server-authoritative; never trusted from the client.
+  startedAt       DateTime  @db.Timestamptz(6)
+  endedAt         DateTime? @db.Timestamptz(6)
+  /// True when the finish time was manually entered or edited rather than
+  /// captured live — flags the row for audit scrutiny.
+  endedAtIsManual Boolean   @default(false)
+
+  deletedAt DateTime? @db.Timestamptz(6)
+  createdAt DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime  @updatedAt @db.Timestamptz(6)
+
+  @@index([userId, startedAt])
+  @@index([taskId])
+  @@index([workSessionId])
+  @@index([startedAt])
+}
+
+// ---------------------------------------------------------------------------
+// Overtime review
+// ---------------------------------------------------------------------------
+
+/// Created when a user's clocked time exceeds 8h on a calendar day (in
+/// APP_TIMEZONE); one row per user per day, awaiting admin review.
+model OvertimeApproval {
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation("OvertimeSubject", fields: [userId], references: [id], onDelete: Restrict)
+
+  /// The calendar day in APP_TIMEZONE the overtime occurred on.
+  workDate     DateTime @db.Date
+  /// Total clocked minutes on workDate at detection time, for reviewer context.
+  totalMinutes Int
+
+  status ApprovalStatus @default(PENDING)
+
+  reviewedById String?
+  reviewedBy   User?     @relation("OvertimeReviewer", fields: [reviewedById], references: [id], onDelete: Restrict)
+  reviewedAt   DateTime? @db.Timestamptz(6)
+  note         String?
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@unique([userId, workDate])
+  @@index([reviewedById])
+  @@index([status])
+}
+
+// ---------------------------------------------------------------------------
+// Audit trail
+// ---------------------------------------------------------------------------
+
+/// Append-only: rows are only ever inserted, never updated or deleted (no
+/// updatedAt on purpose). Application code must treat this table as
+/// write-once.
+model AuditLog {
+  id String @id @default(cuid())
+
+  entityType String
+  entityId   String
+  action     AuditAction
+
+  actorId String
+  actor   User   @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  /// Before/after snapshot of the change.
+  changes Json
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([entityType, entityId])
+  @@index([actorId])
+  @@index([createdAt])
+}
+
+// ---------------------------------------------------------------------------
+// GitHub issue cache
+// ---------------------------------------------------------------------------
+
+/// Local, read-only mirror of the org's open GitHub issues, refreshed by the
+/// sync service. It exists so the issue picker is instant and keeps working
+/// even when GitHub is slow or down — the picker reads ONLY from here.
+///
+/// This is NOT payroll data and NOT the source of truth for logged work: when
+/// a user starts work on an issue, the title/url are copied onto the Task and
+/// frozen there (see Task's github fields). Rows here may be updated or flipped
+/// to isOpen = false freely; nothing references them by foreign key.
+model CachedIssue {
+  id String @id @default(cuid())
+
+  /// "owner/name" (matches Task.githubRepo).
+  repo        String
+  issueNumber Int
+  title       String
+  url         String
+  /// Last GitHub-reported state string ("open"/"closed"), for display/debug.
+  state String
+
+  /// Picker visibility. Set false when an issue is no longer in the org's open
+  /// set (closed, transferred, or deleted on GitHub) so it drops out of the
+  /// picker without deleting the row. Distinct from `state`: `state` is what
+  /// GitHub last reported, `isOpen` is what we control during reconciliation.
+  isOpen Boolean @default(true)
+
+  /// issue.updated_at from GitHub (upstream change time).
+  githubUpdatedAt DateTime @db.Timestamptz(6)
+  /// When this row was last touched by a sync run (upsert or reconcile). The
+  /// sync service closes any still-open row that was absent from the latest
+  /// complete snapshot; syncedAt is retained for staleness/observability.
+  syncedAt DateTime @db.Timestamptz(6)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@unique([repo, issueNumber])
+  // Serves the picker's "open issues, optionally scoped to a repo" query...
+  @@index([isOpen, repo])
+  // ...and staleness scans over still-open rows by last sync time.
+  @@index([isOpen, syncedAt])
+}
+
+// ---------------------------------------------------------------------------
+// Pay schedule (singleton configuration)
+// ---------------------------------------------------------------------------
+
+/// Company-wide pay schedule. A single row (id is always "singleton"); its
+/// absence means "not yet configured". Pay-on-period-close: the payday is the
+/// last day of the period it pays. Exactly one of anchorPayday (BIWEEKLY) or
+/// dayOfMonth (MONTHLY) is populated — enforced by a CHECK in the
+/// pay_schedule_constraints migration, not expressible in Prisma's schema.
+model PaySchedule {
+  id        String       @id @default("singleton")
+  frequency PayFrequency
+
+  /// BIWEEKLY only: an anchor payday; 14-day periods are counted off it.
+  anchorPayday DateTime? @db.Date
+  /// MONTHLY only: day-of-month (1–31) that is the payday and closes the period.
+  dayOfMonth Int?
+
+  /// The admin who last saved the schedule (audit convenience; the AuditLog is
+  /// the authoritative trail).
+  updatedById String?
+  updatedBy   User?   @relation(fields: [updatedById], references: [id], onDelete: Restrict)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+
+  @@index([updatedById])
+}

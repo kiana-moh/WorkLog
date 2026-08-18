@@ -1,0 +1,46 @@
+# Base stack, shared by development and production. It intentionally publishes
+# NO host ports and declares NO env_file — those differ per environment:
+#
+#   development:  docker-compose.override.yml (auto-loaded by `docker compose up`)
+#                 adds host ports and env_file: .env
+#   production:   docker-compose.prod.yml adds Nginx, cron, a one-shot migrate
+#                 service, resource limits, a dedicated network, and
+#                 env_file: .env.production
+#
+# See README "Deployment" for the exact production command.
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in your env file}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in your env file}
+      POSTGRES_DB: ${POSTGRES_DB:-worklog}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build:
+      context: .
+      # Explicit: the Dockerfile also defines migrate/cron stages after runner,
+      # so the app must not default to "the last stage".
+      target: runner
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      # Inside the compose network the database host is the service name. This
+      # takes precedence over any DATABASE_URL in an env_file.
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-worklog}?schema=public
+
+volumes:
+  # The actual Docker volume name is overridable so an existing install can keep
+  # its data (set DB_VOLUME_NAME to the old name); fresh installs get worklog_pgdata.
+  pgdata:
+    name: ${DB_VOLUME_NAME:-worklog_pgdata}

@@ -1,0 +1,21 @@
+version: 2
+
+# Weekly dependency updates, grouped into one PR per ecosystem so a small team
+# reviews a single npm PR and a single actions PR rather than a flood.
+updates:
+  - package-ecosystem: npm
+    directory: "/"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      npm-dependencies:
+        patterns: ["*"]
+
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+    groups:
+      github-actions:
+        patterns: ["*"]

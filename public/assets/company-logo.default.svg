@@ -1,0 +1,7 @@
+<svg width="28" height="28" viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Worklog">
+  <!-- Generic, brand-neutral Worklog placeholder mark. A company overwrites
+       public/assets/company-logo.svg with their own logo (do not commit it). -->
+  <rect x="0.5" y="0.5" width="27" height="27" rx="4" fill="#252423" stroke="#3b3a39"/>
+  <circle cx="14" cy="14" r="7.5" fill="none" stroke="#c8c6c4" stroke-width="1.5"/>
+  <path d="M14 9 V14 L17.5 16" fill="none" stroke="#c8c6c4" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

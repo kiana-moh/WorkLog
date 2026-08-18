@@ -1,0 +1,15 @@
+# Development overlay — auto-loaded by `docker compose up` (no -f needed).
+# Publishes host ports for local access and loads secrets from .env. This file
+# is NOT used in production (the prod command passes explicit -f files, which
+# suppresses auto-loading of this override).
+services:
+  db:
+    ports:
+      # Host access for `npm run db:migrate` / Prisma Studio during development.
+      - "5432:5432"
+  app:
+    env_file: .env
+    ports:
+      # Host 3100 → container 3000: host port 3000 is taken by an unrelated
+      # netbootxyz container on the dev machine.
+      - "3100:3000"
