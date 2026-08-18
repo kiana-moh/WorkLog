@@ -14,6 +14,7 @@ import { createMyPayService } from "./myPay.service";
 import { createOvertimeService } from "./overtime.service";
 import { createPayService } from "./pay.service";
 import { createPayScheduleService } from "./paySchedule.service";
+import { createReportService } from "./report.service";
 import { createSessionService } from "./session.service";
 import { createTimesheetService } from "./timesheet.service";
 import { createUserService } from "./user.service";
@@ -86,6 +87,40 @@ export const myPayService = createMyPayService({
   pay: payService,
   schedule: payScheduleService,
   getTimeZone: () => env.APP_TIMEZONE,
+});
+
+// Admin-only: the read-model behind the admin dashboard. Composes the pay,
+// overtime and interval reads and reshapes them for the surfaces — it holds no
+// rate/pay math of its own. Never wire into an employee route.
+export const reportService = createReportService({
+  listActiveUsersPeriodPay: (start, end) => payService.listActiveUsersPeriodPay(start, end),
+  computeUserPeriodPayForUser: (userId, start, end) =>
+    payService.computeUserPeriodPayForUser(userId, start, end),
+  listPeriodIntervals: async (start, end) => {
+    const rows = await workIntervalRepo.listCompletedWithTaskBetween(start, end);
+    return rows.map((r) => ({
+      id: r.id,
+      userId: r.userId,
+      startedAt: r.startedAt,
+      endedAt: r.endedAt as Date,
+      endedAtIsManual: r.endedAtIsManual,
+      task: {
+        kind: r.task.kind,
+        repo: r.task.githubRepo,
+        issueNumber: r.task.githubIssueNumber,
+        issueTitle: r.task.githubIssueTitle,
+        issueUrl: r.task.githubIssueUrl,
+        description: r.task.description,
+      },
+    }));
+  },
+  listUserSessions: (userId, start, end) =>
+    workSessionRepo.findByUserWithClockInBetween(userId, start, end),
+  listOpenSessions: () => workSessionRepo.listOpenSessions(),
+  listPendingOvertime: () => overtimeService.listPendingOvertime(),
+  listUserNames: () => userRepo.listNames(),
+  getTimeZone: () => env.APP_TIMEZONE,
+  getOvertimeThreshold: () => env.OVERTIME_THRESHOLD_MINUTES,
 });
 
 // Referenced here so the append-only port stays part of the composition root
