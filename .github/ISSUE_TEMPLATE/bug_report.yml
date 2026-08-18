@@ -1,0 +1,63 @@
+name: Bug report
+description: Report a problem with WorkLog
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to file a bug. Please fill out the fields
+        below so it can be reproduced and fixed.
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: WorkLog version, git tag, or commit SHA you are running.
+      placeholder: "1.0.0 / commit abc1234"
+    validations:
+      required: true
+  - type: dropdown
+    id: deployment
+    attributes:
+      label: Deployment
+      description: How is this instance deployed?
+      options:
+        - Self-hosted (Docker Compose)
+        - Local development
+        - Other (describe in steps)
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The exact steps that trigger the bug.
+      placeholder: |
+        1. Sign in as an admin
+        2. Open the team overview for the current pay period
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: What you expected to happen.
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+      description: What actually happened.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: >
+        Relevant logs (app, nginx, cron, or migrate container output; browser
+        console). Redact any secrets or personal data before pasting.
+      render: shell
+    validations:
+      required: false

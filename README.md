@@ -1,3 +1,41 @@
+# WorkLog
+
+**A self-hosted, task-based timesheet and payroll tool that ties time tracking to GitHub issues.**
+
+[![CI](https://github.com/kiana-moh/WorkLog/actions/workflows/ci.yml/badge.svg)](https://github.com/kiana-moh/WorkLog/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
+<!-- Replace with a real screenshot: see docs/screenshots/README -->
+![WorkLog admin dashboard](docs/screenshots/dashboard.png)
+
+## Why WorkLog
+
+Spreadsheet timesheets record clock-in and clock-out but not what the time was spent on, so there is no visibility into cost per project. WorkLog makes every time entry task-based and ties it to a GitHub issue, so an admin can see hours and cost per issue, per person, and per day.
+
+## Features
+
+- Task-based time tracking — start and finish work on a task, not just clock in and out.
+- GitHub issue integration — log time against real issues, with a read-only sync of the org's open issues.
+- Per-employee payroll — pay computed from clocked time, with a configurable daily overtime threshold and admin approval.
+- Admin dashboards — spend per day, spend per issue, and hours per employee.
+- Weekly calendar with click-to-edit clock-in/out and task times.
+- Full audit trail on every time edit.
+- Microsoft Entra ID single sign-on with role-based access.
+- Self-hostable via Docker, with no cloud dependency.
+
+### Engineering
+
+- Money is stored and computed as integer cents; no floating-point value ever touches money.
+- All business logic lives in a framework-independent, unit-tested service layer (222 tests).
+- Data-integrity invariants are enforced at the database — partial unique indexes and check constraints — not only in application code.
+- Every payroll-affecting edit is written with an append-only audit record in the same transaction.
+
+## Getting started
+
+To run WorkLog locally or deploy it, follow the setup instructions below. The sections that follow this introduction are the full operator's guide — deployment, TLS, backups, and CI.
+
+---
+
 # Worklog
 
 Self-hosted internal timesheet and payroll-visibility tool for your company It
